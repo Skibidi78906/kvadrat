@@ -9,7 +9,6 @@ public float x;
         this.z = z;
     }
 
-    // Для удобного вывода в консоль
     @Override
     public String toString() {
         return "(" + x + ", " + y + ", " + z + ")";
