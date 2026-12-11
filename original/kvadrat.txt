@@ -1,0 +1,215 @@
+public class Main {
+    public static void main(String[] args) {
+        // 1. Загружаем модель (замените "input.obj" на ваш файл)
+        // Если файла нет, код просто создаст пустую модель
+        Model3D model = ObjFileManager.load("input.obj");
+
+        // Если модели нет, создадим простой треугольник для теста
+        if (model.vertices.isEmpty()) {
+            model.vertices.add(new Vector3f(0, 0, 0));
+            model.vertices.add(new Vector3f(1, 0, 0));
+            model.vertices.add(new Vector3f(0, 1, 0));
+            model.faces.add(new int[]{0, 1, 2});
+        }
+
+        // 2. Создаем матрицы преобразований
+        // Переместить на (10, 5, 0)
+        Matrix4f translateMatrix = Matrix4f.createTranslation(10f, 5f, 0f);
+
+        // Повернуть на 90 градусов вокруг Z (переводим градусы в радианы)
+        Matrix4f rotateMatrix = Matrix4f.createRotationZ((float) Math.toRadians(90));
+
+        // Масштабировать (увеличить в 2 раза по X и Y)
+        Matrix4f scaleMatrix = Matrix4f.createScale(2f, 2f, 1f);
+
+        // 3. Объединяем все операции.
+        // Порядок важен! Сначала масштабируем, потом вращаем, потом двигаем.
+        Matrix4f finalMatrix = translateMatrix.multiply(rotateMatrix).multiply(scaleMatrix);
+
+        // 4. Применяем итоговую матрицу к модели
+        model.applyTransformation(finalMatrix);
+
+        // 5. Сохраняем результат
+        ObjFileManager.save(model, "output.obj");
+        System.out.println("Модель успешно обработана и сохранена в output.obj");
+    }
+}
+
+import java.io.*;
+import java.util.ArrayList;
+import java.util.List;
+
+public class ObjFileManager {
+
+    // Чтение модели из файла
+    public static Model3D load(String filename) {
+        Model3D model = new Model3D();
+        try (BufferedReader reader = new BufferedReader(new FileReader(filename))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                line = line.trim();
+                // Если строка начинается с "v ", это вершина (vertex)
+                if (line.startsWith("v ")) {
+                    String[] parts = line.split("\\s+");
+                    float x = Float.parseFloat(parts[1]);
+                    float y = Float.parseFloat(parts[2]);
+                    float z = Float.parseFloat(parts[3]);
+                    model.vertices.add(new Vector3f(x, y, z));
+                }
+                // Если строка начинается с "f ", это грань (face)
+                else if (line.startsWith("f ")) {
+                    String[] parts = line.split("\\s+");
+                    int[] faceIndices = new int[parts.length - 1];
+                    for (int i = 1; i < parts.length; i++) {
+                        // В OBJ индексы начинаются с 1, а в Java с 0
+                        // Иногда там формат "1/2/3", поэтому берем только первую часть
+                        String[] indices = parts[i].split("/");
+                        faceIndices[i - 1] = Integer.parseInt(indices[0]) - 1;
+                    }
+                    model.faces.add(faceIndices);
+                }
+            }
+        } catch (IOException e) {
+            System.out.println("Ошибка при чтении файла: " + e.getMessage());
+        }
+        return model;
+    }
+
+    // Сохранение модели в файл
+    public static void save(Model3D model, String filename) {
+        try (PrintWriter writer = new PrintWriter(new FileWriter(filename))) {
+            // Сначала записываем все вершины
+            for (Vector3f vertex : model.vertices) {
+                writer.println("v " + vertex.x + " " + vertex.y + " " + vertex.z);
+            }
+            // Затем записываем все грани
+            for (int[] face : model.faces) {
+                writer.print("f");
+                for (int index : face) {
+                    writer.print(" " + (index + 1)); // Возвращаем индексы к формату с 1
+                }
+                writer.println();
+            }
+        } catch (IOException e) {
+            System.out.println("Ошибка при записи файла: " + e.getMessage());
+        }
+    }
+}
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class Model3D {
+    // Список всех вершин (точек) модели
+    public List<Vector3f> vertices = new ArrayList<>();
+    // Список граней. Каждая грань - это массив индексов вершин (например: 1, 2, 3)
+    public List<int[]> faces = new ArrayList<>();
+
+    // Применяет матрицу ко всем вершинам модели
+    public void applyTransformation(Matrix4f matrix) {
+        for (int i = 0; i < vertices.size(); i++) {
+            vertices.set(i, matrix.multiply(vertices.get(i)));
+        }
+    }
+}
+
+
+public class Matrix4f {
+    // Матрица 4 на 4. Храним как двумерный массив.
+    public float[][] matrix = new float[4][4];
+
+    // Создает единичную матрицу (по диагонали 1, остальное 0)
+    public static Matrix4f createIdentity() {
+        Matrix4f m = new Matrix4f();
+        m.matrix[0][0] = 1; m.matrix[1][1] = 1;
+        m.matrix[2][2] = 1; m.matrix[3][3] = 1;
+        return m;
+    }
+
+    // Матрица перемещения
+    public static Matrix4f createTranslation(float tx, float ty, float tz) {
+        Matrix4f m = createIdentity();
+        m.matrix[0][3] = tx;
+        m.matrix[1][3] = ty;
+        m.matrix[2][3] = tz;
+        return m;
+    }
+
+    // Матрица масштабирования
+    public static Matrix4f createScale(float sx, float sy, float sz) {
+        Matrix4f m = createIdentity();
+        m.matrix[0][0] = sx;
+        m.matrix[1][1] = sy;
+        m.matrix[2][2] = sz;
+        return m;
+    }
+
+    // Матрица поворота вокруг оси X (угол в радианах)
+    public static Matrix4f createRotationX(float angleRad) {
+        Matrix4f m = createIdentity();
+        float cos = (float) Math.cos(angleRad);
+        float sin = (float) Math.sin(angleRad);
+        m.matrix[1][1] = cos; m.matrix[1][2] = -sin;
+        m.matrix[2][1] = sin; m.matrix[2][2] = cos;
+        return m;
+    }
+
+    // Матрица поворота вокруг оси Y
+    public static Matrix4f createRotationY(float angleRad) {
+        Matrix4f m = createIdentity();
+        float cos = (float) Math.cos(angleRad);
+        float sin = (float) Math.sin(angleRad);
+        m.matrix[0][0] = cos;  m.matrix[0][2] = sin;
+        m.matrix[2][0] = -sin; m.matrix[2][2] = cos;
+        return m;
+    }
+
+    // Матрица поворота вокруг оси Z
+    public static Matrix4f createRotationZ(float angleRad) {
+        Matrix4f m = createIdentity();
+        float cos = (float) Math.cos(angleRad);
+        float sin = (float) Math.sin(angleRad);
+        m.matrix[0][0] = cos; m.matrix[0][1] = -sin;
+        m.matrix[1][0] = sin; m.matrix[1][1] = cos;
+        return m;
+    }
+
+    // Умножение матрицы на вектор (для применения трансформации)
+    public Vector3f multiply(Vector3f v) {
+        float newX = matrix[0][0] * v.x + matrix[0][1] * v.y + matrix[0][2] * v.z + matrix[0][3];
+        float newY = matrix[1][0] * v.x + matrix[1][1] * v.y + matrix[1][2] * v.z + matrix[1][3];
+        float newZ = matrix[2][0] * v.x + matrix[2][1] * v.y + matrix[2][2] * v.z + matrix[2][3];
+        return new Vector3f(newX, newY, newZ);
+    }
+
+    // Умножение матрицы на матрицу (чтобы объединить несколько операций)
+    public Matrix4f multiply(Matrix4f other) {
+        Matrix4f result = new Matrix4f();
+        for (int row = 0; row < 4; row++) {
+            for (int col = 0; col < 4; col++) {
+                for (int i = 0; i < 4; i++) {
+                    result.matrix[row][col] += this.matrix[row][i] * other.matrix[i][col];
+                }
+            }
+        }
+        return result;
+    }
+}
+
+public class Vector3f {
+    public float x;
+    public float y;
+    public float z;
+
+    public Vector3f(float x, float y, float z) {
+        this.x = x;
+        this.y = y;
+        this.z = z;
+    }
+
+    // Для удобного вывода в консоль
+    @Override
+    public String toString() {
+        return "(" + x + ", " + y + ", " + z + ")";
+    }
+}
